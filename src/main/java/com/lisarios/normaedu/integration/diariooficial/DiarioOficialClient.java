@@ -15,6 +15,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -22,6 +23,7 @@ import java.util.regex.Pattern;
 public class DiarioOficialClient {
 
     private static final int TAMANHO_MAXIMO_PDF = 20 * 1024 * 1024;
+    private static final int TAMANHO_MAXIMO_PAGINA = 25 * 1024 * 1024;
     private static final Pattern EDICAO = Pattern.compile("(?i)Edi\\s*ção\\s*:?\\s*([\\d.]+)");
     private static final Pattern DATA = Pattern.compile("\\b(\\d{2}/\\d{2}/\\d{4})\\b");
     private static final DateTimeFormatter FORMATO_DATA = DateTimeFormatter.ofPattern("dd/MM/uuuu");
@@ -40,6 +42,7 @@ public class DiarioOficialClient {
             pagina = Jsoup.connect(url)
                     .userAgent("NormaEdu/1.0 (coleta de dados públicos)")
                     .timeout(15_000)
+                    .maxBodySize(TAMANHO_MAXIMO_PAGINA)
                     .get();
         } catch (IOException e) {
             throw new IllegalStateException("Não foi possível consultar o Diário Oficial", e);
@@ -49,8 +52,30 @@ public class DiarioOficialClient {
     }
 
     List<PublicacaoDiarioOficial> extrairPublicacoes(Document pagina) {
+        if (pagina.selectFirst("#doem-container") == null) {
+            throw new IllegalStateException("A estrutura esperada do portal do Diário Oficial não foi encontrada");
+        }
+
+        List<Element> tabelas = pagina.select("#doem-container table#table-diariooficial");
+        if (tabelas.isEmpty()) {
+            throw new IllegalStateException("O portal não retornou tabelas de edições do Diário Oficial");
+        }
+
+        int anoMaisRecente = tabelas.stream()
+                .map(this::extrairData)
+                .filter(Objects::nonNull)
+                .mapToInt(LocalDate::getYear)
+                .max()
+                .orElseThrow(() -> new IllegalStateException(
+                        "Não foi possível identificar a data das edições no portal"));
+
         Map<String, PublicacaoDiarioOficial> publicacoesPorUrl = new LinkedHashMap<>();
-        for (Element tabela : pagina.select("#doem-container table.table-diariooficial")) {
+        for (Element tabela : tabelas) {
+            LocalDate dataPublicacao = extrairData(tabela);
+            if (dataPublicacao == null || dataPublicacao.getYear() != anoMaisRecente) {
+                continue;
+            }
+
             Element baixar = tabela.select("a[href]").stream()
                     .filter(link -> link.text().toLowerCase(Locale.ROOT).contains("baixar diário")
                             || link.text().toLowerCase(Locale.ROOT).contains("baixar diario"))
@@ -68,10 +93,6 @@ public class DiarioOficialClient {
 
             String textoTabela = tabela.text();
             String numeroEdicao = extrairEdicao(textoTabela);
-            LocalDate dataPublicacao = extrairData(tabela);
-            if (dataPublicacao == null) {
-                continue;
-            }
 
             String titulo = textoTabela
                     .replaceAll("(?i)Edi\\s*ção\\s*:?\\s*[\\d.]+", " ")

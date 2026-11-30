@@ -17,7 +17,7 @@ class DiarioOficialClientTest {
         String html = """
                 <div id="doem-container">
                   <table><tbody><tr><td>30/11/2026
-                    <table class="table-diariooficial">
+                    <table id="table-diariooficial">
                       <tbody>
                         <tr><td>Edição: 9.583
                           <a href="/wp-includes/ExternalApps/downloader.php?hurl=abc">Baixar diário</a>
@@ -46,11 +46,42 @@ class DiarioOficialClientTest {
     void ignoraEdicaoSemDataOuLinkDoPdf() {
         String html = """
                 <div id="doem-container">
-                  <table class="table-diariooficial"><tr><td>Edição: 9.500</td></tr></table>
+                  <table><tr><td>30/11/2026
+                    <table id="table-diariooficial"><tr><td>Edição: 9.500</td></tr></table>
+                  </td></tr></table>
                 </div>
                 """;
 
         assertTrue(client.extrairPublicacoes(Jsoup.parse(html,
                 "https://transparencia.capimgrosso.ba.gov.br/")).isEmpty());
+    }
+
+    @Test
+    void coletaSomenteEdicoesDoAnoMaisRecenteDisponivel() {
+        String html = """
+                <div id="doem-container">
+                  <table><tr><td>18/12/2025
+                    <table id="table-diariooficial">
+                      <tr><td>Edição: 8.900 <a href="/old.pdf">Baixar diário</a></td></tr>
+                      <tr><td>EDUCAÇÃO <a href="/old.pdf">PLANO ESCOLAR</a></td></tr>
+                    </table>
+                  </td></tr></table>
+                  <table><tr><td>30/11/2026
+                    <table id="table-diariooficial">
+                      <tr><td>Edição: 9.583 <a href="/new.pdf">Baixar diário</a></td></tr>
+                      <tr><td>EDUCAÇÃO <a href="/new.pdf">NOVO PLANO ESCOLAR</a></td></tr>
+                    </table>
+                  </td></tr></table>
+                </div>
+                """;
+
+        List<PublicacaoDiarioOficial> publicacoes = client.extrairPublicacoes(
+                Jsoup.parse(html, "https://transparencia.capimgrosso.ba.gov.br/"));
+
+        assertEquals(1, publicacoes.size());
+        assertEquals("9.583", publicacoes.getFirst().numeroEdicao());
+        assertEquals("2026-11-30", publicacoes.getFirst().dataPublicacao().toString());
+        assertEquals("https://transparencia.capimgrosso.ba.gov.br/new.pdf",
+                publicacoes.getFirst().urlOriginal());
     }
 }
