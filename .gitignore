@@ -37,3 +37,6 @@ build/
 
 # Arquivos locais usados em testes da API
 /*.json
+
+# PDFs oficiais arquivados localmente
+/data/documentos-oficiais/

@@ -1,0 +1,208 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f4f6f1">
+  <title>Publicações oficiais · NormaEdu</title>
+  <style>
+    :root { color-scheme: light; --ink:#1e302b; --muted:#687871; --line:#dce4dd; --paper:#fff; --canvas:#f4f6f1; --green:#176b51; --green-dark:#10543f; --soft:#e7f2eb; --amber:#9a6419; --red:#9a3f37; font-family:Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif; }
+    * { box-sizing:border-box; }
+    body { margin:0; background:var(--canvas); color:var(--ink); }
+    header { background:#173d31; color:#fff; padding:26px max(24px,calc((100vw - 1120px)/2)); }
+    .brand { display:flex; align-items:center; gap:12px; font-weight:700; letter-spacing:.01em; }
+    .brand-mark { display:grid; place-items:center; width:34px; height:34px; border:1px solid #88b8a3; border-radius:10px; color:#c8e5d5; font-size:16px; }
+    main { width:min(1120px,calc(100% - 40px)); margin:36px auto 72px; }
+    .intro { display:flex; justify-content:space-between; gap:24px; align-items:flex-end; margin-bottom:24px; }
+    h1 { margin:0 0 8px; font-size:clamp(27px,4vw,38px); letter-spacing:-.035em; }
+    .intro p { margin:0; color:var(--muted); line-height:1.55; }
+    button { border:0; border-radius:9px; font:inherit; font-weight:650; cursor:pointer; }
+    button:focus-visible,a:focus-visible,input:focus-visible { outline:3px solid #5b9c7b; outline-offset:3px; }
+    .primary { flex:none; padding:12px 17px; color:#fff; background:var(--green); box-shadow:0 2px 4px #123b2a1c; }
+    .primary:hover { background:var(--green-dark); }
+    button:disabled { opacity:.6; cursor:wait; }
+    .summary { display:flex; align-items:center; gap:14px; margin:0 0 19px; color:var(--muted); font-size:14px; }
+    .status-dot { width:8px; height:8px; border-radius:50%; background:#7da28b; }
+    .toolbar { display:flex; align-items:center; gap:14px; flex-wrap:wrap; padding:14px; background:var(--paper); border:1px solid var(--line); border-radius:12px 12px 0 0; }
+    .tabs { display:flex; gap:4px; }
+    .tab { background:transparent; color:var(--muted); padding:9px 12px; }
+    .tab[aria-pressed="true"] { background:var(--soft); color:var(--green-dark); }
+    .search { margin-left:auto; min-width:min(260px,100%); padding:10px 12px; border:1px solid var(--line); border-radius:8px; color:var(--ink); font:inherit; }
+    .list { display:grid; gap:0; }
+    .card { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:18px; padding:21px 22px; background:var(--paper); border:1px solid var(--line); border-top:0; }
+    .card:last-child { border-radius:0 0 12px 12px; }
+    .card-title { display:flex; flex-wrap:wrap; align-items:center; gap:9px; margin-bottom:8px; }
+    h2 { margin:0; font-size:17px; line-height:1.35; }
+    .edition { border:1px solid var(--line); border-radius:999px; color:#50635b; padding:3px 8px; font-size:12px; white-space:nowrap; }
+    .meta { display:flex; gap:13px; flex-wrap:wrap; color:var(--muted); font-size:13px; }
+    .meta a,.source { color:var(--green); text-decoration:none; }
+    .meta a:hover,.source:hover { text-decoration:underline; }
+    .badge { display:inline-flex; border-radius:999px; padding:5px 9px; font-size:12px; font-weight:650; }
+    .pending { background:#fff2d9; color:var(--amber); }
+    .confirmed { background:#e4f3e9; color:#246345; }
+    .discarded { background:#f9e9e7; color:var(--red); }
+    .actions { display:flex; align-items:center; justify-content:flex-end; gap:8px; }
+    .action { padding:9px 11px; border:1px solid var(--line); background:#fff; color:var(--ink); font-size:13px; }
+    .action:hover { background:#f5f8f4; }
+    .action.confirm { border-color:#b5d3c0; color:#216144; }
+    .empty,.error { padding:38px 20px; border:1px solid var(--line); border-top:0; border-radius:0 0 12px 12px; background:#fff; text-align:center; color:var(--muted); }
+    .error { color:#963d35; background:#fff8f7; }
+    .notice { margin:17px 2px 0; color:var(--muted); font-size:12px; line-height:1.5; }
+    @media(max-width:700px) { header { padding:20px; } main { width:calc(100% - 28px); margin-top:25px; } .intro { align-items:flex-start; flex-direction:column; } .primary { width:100%; } .search { margin-left:0; width:100%; } .toolbar { align-items:stretch; } .tabs { overflow:auto; } .card { grid-template-columns:1fr; padding:18px; } .actions { justify-content:flex-start; flex-wrap:wrap; } }
+  </style>
+</head>
+<body>
+  <header><div class="brand"><span class="brand-mark" aria-hidden="true">N</span><span>NormaEdu</span></div></header>
+  <main>
+    <section class="intro" aria-labelledby="page-title">
+      <div><h1 id="page-title">Publicações oficiais</h1><p>Revise as edições do Diário Oficial sinalizadas para a área da Educação.</p></div>
+      <button class="primary" id="collect">↻ &nbsp; Buscar novas publicações</button>
+    </section>
+    <p class="summary" id="summary" role="status"><span class="status-dot"></span> Carregando publicações…</p>
+    <section aria-label="Lista de publicações">
+      <div class="toolbar">
+        <div class="tabs" role="group" aria-label="Filtrar por situação">
+          <button class="tab" data-filter="PENDENTE_ANALISE" aria-pressed="true">Pendentes</button>
+          <button class="tab" data-filter="TODOS" aria-pressed="false">Todas</button>
+        </div>
+        <input class="search" id="search" type="search" placeholder="Buscar por título ou edição" aria-label="Buscar por título ou edição">
+      </div>
+      <div class="list" id="list" aria-live="polite"></div>
+    </section>
+    <p class="notice">A sinalização automática é preliminar. Confirme ou descarte cada publicação após revisar o documento original.</p>
+  </main>
+  <script>
+    const list = document.querySelector('#list');
+    const summary = document.querySelector('#summary');
+    const collectButton = document.querySelector('#collect');
+    const search = document.querySelector('#search');
+    let documents = [];
+    let activeFilter = 'PENDENTE_ANALISE';
+
+    function element(tag, className, text) {
+      const node = document.createElement(tag);
+      if (className) node.className = className;
+      if (text !== undefined) node.textContent = text;
+      return node;
+    }
+
+    function formatDate(value) {
+      if (!value) return 'Data não informada';
+      return new Intl.DateTimeFormat('pt-BR', {dateStyle:'long', timeZone:'UTC'}).format(new Date(value + 'T00:00:00Z'));
+    }
+
+    function statusInfo(status) {
+      if (status === 'RELACIONADO_EDUCACAO') return ['confirmed','Confirmado como Educação'];
+      if (status === 'DESCARTADO') return ['discarded','Descartado'];
+      return ['pending','Pendente de análise'];
+    }
+
+    function makeLink(label, href, className) {
+      const link = element('a', className, label);
+      link.href = href;
+      link.rel = 'noopener noreferrer';
+      link.target = '_blank';
+      return link;
+    }
+
+    function render() {
+      list.replaceChildren();
+      const query = search.value.trim().toLocaleLowerCase('pt-BR');
+      const visible = documents.filter(item =>
+        (activeFilter === 'TODOS' || item.status === activeFilter) &&
+        (!query || `${item.titulo} ${item.numeroEdicao || ''}`.toLocaleLowerCase('pt-BR').includes(query))
+      );
+      if (!visible.length) {
+        list.append(element('div','empty', documents.length ? 'Nenhuma publicação encontrada para este filtro.' : 'Nenhuma publicação cadastrada. Use “Buscar novas publicações” para iniciar a coleta.'));
+        return;
+      }
+      for (const item of visible) {
+        const card = element('article','card');
+        const info = element('div');
+        const titleLine = element('div','card-title');
+        titleLine.append(element('h2','', item.titulo));
+        if (item.numeroEdicao) titleLine.append(element('span','edition', `Edição ${item.numeroEdicao}`));
+        const [badgeClass,badgeText] = statusInfo(item.status);
+        titleLine.append(element('span',`badge ${badgeClass}`,badgeText));
+        const meta = element('div','meta');
+        meta.append(element('span','',formatDate(item.dataPublicacao)));
+        if (item.urlArquivoLocal) meta.append(makeLink('Abrir PDF arquivado',item.urlArquivoLocal,''));
+        const original = new URL(item.urlOriginal);
+        if (original.protocol === 'https:' && original.hostname === 'transparencia.capimgrosso.ba.gov.br') {
+          meta.append(makeLink('Ver no portal oficial',original.href,'source'));
+        }
+        info.append(titleLine,meta);
+        const actions = element('div','actions');
+        if (item.status === 'PENDENTE_ANALISE') {
+          const confirm = element('button','action confirm','Confirmar Educação');
+          confirm.addEventListener('click',() => review(item.id,'RELACIONADO_EDUCACAO',confirm));
+          const discard = element('button','action','Descartar');
+          discard.addEventListener('click',() => review(item.id,'DESCARTADO',discard));
+          actions.append(confirm,discard);
+        }
+        card.append(info,actions);
+        list.append(card);
+      }
+    }
+
+    async function load() {
+      summary.textContent = 'Carregando publicações…';
+      try {
+        const response = await fetch('/api/v1/documentos-oficiais');
+        if (!response.ok) throw new Error(`Falha ao carregar (${response.status})`);
+        documents = await response.json();
+        const pending = documents.filter(item => item.status === 'PENDENTE_ANALISE').length;
+        summary.replaceChildren(element('span','status-dot'),document.createTextNode(`${documents.length} publicações · ${pending} pendentes de revisão`));
+        render();
+      } catch (error) {
+        summary.textContent = 'Não foi possível conectar à API do NormaEdu.';
+        list.replaceChildren(element('div','error',error.message));
+      }
+    }
+
+    async function review(id,status,button) {
+      button.disabled = true;
+      try {
+        const response = await fetch(`/api/v1/documentos-oficiais/${id}/revisao`, {
+          method:'PATCH', headers:{'Content-Type':'application/json'}, body:JSON.stringify({status})
+        });
+        if (!response.ok) throw new Error(`Falha ao salvar revisão (${response.status})`);
+        const updated = await response.json();
+        documents = documents.map(item => item.id === id ? updated : item);
+        render();
+        const pending = documents.filter(item => item.status === 'PENDENTE_ANALISE').length;
+        summary.replaceChildren(element('span','status-dot'),document.createTextNode(`${documents.length} publicações · ${pending} pendentes de revisão`));
+      } catch (error) {
+        button.disabled = false;
+        summary.textContent = error.message;
+      }
+    }
+
+    collectButton.addEventListener('click',async () => {
+      collectButton.disabled = true;
+      collectButton.textContent = 'Consultando o Diário Oficial…';
+      summary.textContent = 'A coleta pode levar alguns instantes, pois os PDFs são arquivados localmente.';
+      try {
+        const response = await fetch('/api/v1/documentos-oficiais/coletar',{method:'POST'});
+        if (!response.ok) throw new Error(`Falha na coleta (${response.status})`);
+        const result = await response.json();
+        await load();
+        summary.replaceChildren(element('span','status-dot'),document.createTextNode(`${result.novasPublicacoes} novas publicações adicionadas · ${result.publicacoesRelacionadasEducacao} relacionadas à Educação encontradas`));
+      } catch (error) {
+        summary.textContent = error.message;
+      } finally {
+        collectButton.disabled = false;
+        collectButton.innerHTML = '↻ &nbsp; Buscar novas publicações';
+      }
+    });
+
+    document.querySelectorAll('[data-filter]').forEach(button => button.addEventListener('click',() => {
+      activeFilter = button.dataset.filter;
+      document.querySelectorAll('[data-filter]').forEach(tab => tab.setAttribute('aria-pressed',String(tab === button)));
+      render();
+    }));
+    search.addEventListener('input',render);
+    load();
+  </script>
+</body>
+</html>

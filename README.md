@@ -59,6 +59,17 @@ A extração utiliza texto presente no PDF. O reconhecimento de texto em documen
 
 Os alertas e as relações candidatas são indicativos para revisão, não conclusões jurídicas automáticas.
 
+### Coleta inicial do Diário Oficial
+
+* Consulta as edições disponibilizadas pelo portal de Capim Grosso.
+* Filtra edições cujo conteúdo listado menciona termos ligados à Educação.
+* Registra edição, data, títulos encontrados, link original e horário da coleta.
+* Baixa o PDF original, valida o cabeçalho do arquivo, calcula SHA-256 e o salva em `data/documentos-oficiais/`.
+* Evita cadastrar novamente o mesmo link de origem e mantém os documentos pendentes de análise humana.
+* Disponibiliza uma tela simples para abrir os PDFs e confirmar ou descartar a relação com Educação.
+
+A coleta é iniciada manualmente pela tela ou pela API. Os PDFs ficam no diretório local configurado por `normaedu.documentos-oficiais.diretorio` (padrão: `./data/documentos-oficiais`); o Oracle guarda o hash e o caminho. O portal apresenta as edições em painéis expansíveis, então mudanças na estrutura HTML podem exigir ajuste no coletor. Os termos de Educação e o endereço do portal podem ser configurados em `application.properties`.
+
 ## Requisitos
 
 Para executar o projeto localmente, é necessário ter:
@@ -138,6 +149,12 @@ A API utiliza o prefixo `/api/v1`.
 | `GET`   | `/api/v1/normas/busca`                             | Pesquisa normas com filtros                     |
 | `POST`  | `/api/v1/normas/{normaId}/pdf`                     | Processa o PDF de uma norma cadastrada          |
 | `POST`  | `/api/v1/documentos/pdf`                           | Extrai texto e identifica referências de um PDF |
+| `POST`  | `/api/v1/documentos-oficiais/coletar`              | Consulta e registra publicações ligadas à Educação |
+| `GET`   | `/api/v1/documentos-oficiais`                      | Lista publicações oficiais coletadas |
+| `GET`   | `/api/v1/documentos-oficiais/{id}/arquivo`         | Abre o PDF arquivado |
+| `PATCH` | `/api/v1/documentos-oficiais/{id}/revisao`         | Confirma ou descarta a relação com Educação |
+
+A tela fica em `http://localhost:8080/documentos-oficiais.html`. Para revisar, envie `{"status":"RELACIONADO_EDUCACAO"}` ou `{"status":"DESCARTADO"}` no endpoint `PATCH`.
 | `POST`  | `/api/v1/relacoes-normas/norma/{normaOrigemId}`    | Cadastra uma relação normativa                  |
 | `GET`   | `/api/v1/relacoes-normas/{id}`                     | Consulta uma relação pelo ID                    |
 | `GET`   | `/api/v1/relacoes-normas/origem/{normaOrigemId}`   | Lista relações de origem                        |
@@ -185,6 +202,7 @@ src/
 │   │   ├── domain/
 │   │   ├── dto/
 │   │   ├── exception/
+│   │   ├── integration/diariooficial/
 │   │   ├── mapper/
 │   │   ├── repository/
 │   │   ├── service/

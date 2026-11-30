@@ -1,0 +1,155 @@
+package com.lisarios.normaedu.integration.diariooficial;
+
+import org.jsoup.Jsoup;
+import org.jsoup.nodes.Document;
+import org.jsoup.nodes.Element;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.stereotype.Component;
+
+import java.io.IOException;
+import java.time.LocalDate;
+import java.time.format.DateTimeFormatter;
+import java.time.format.DateTimeParseException;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+@Component
+public class DiarioOficialClient {
+
+    private static final int TAMANHO_MAXIMO_PDF = 20 * 1024 * 1024;
+    private static final Pattern EDICAO = Pattern.compile("(?i)Edi\\s*ção\\s*:?\\s*([\\d.]+)");
+    private static final Pattern DATA = Pattern.compile("\\b(\\d{2}/\\d{2}/\\d{4})\\b");
+    private static final DateTimeFormatter FORMATO_DATA = DateTimeFormatter.ofPattern("dd/MM/uuuu");
+
+    private final String url;
+
+    public DiarioOficialClient(
+            @Value("${normaedu.diario-oficial.url}") String url
+    ) {
+        this.url = url;
+    }
+
+    public List<PublicacaoDiarioOficial> consultarPublicacoes() {
+        Document pagina;
+        try {
+            pagina = Jsoup.connect(url)
+                    .userAgent("NormaEdu/1.0 (coleta de dados públicos)")
+                    .timeout(15_000)
+                    .get();
+        } catch (IOException e) {
+            throw new IllegalStateException("Não foi possível consultar o Diário Oficial", e);
+        }
+
+        return extrairPublicacoes(pagina);
+    }
+
+    List<PublicacaoDiarioOficial> extrairPublicacoes(Document pagina) {
+        Map<String, PublicacaoDiarioOficial> publicacoesPorUrl = new LinkedHashMap<>();
+        for (Element tabela : pagina.select("#doem-container table.table-diariooficial")) {
+            Element baixar = tabela.select("a[href]").stream()
+                    .filter(link -> link.text().toLowerCase(Locale.ROOT).contains("baixar diário")
+                            || link.text().toLowerCase(Locale.ROOT).contains("baixar diario"))
+                    .findFirst()
+                    .orElse(null);
+
+            if (baixar == null) {
+                continue;
+            }
+
+            String urlOriginal = baixar.absUrl("href");
+            if (urlOriginal.isBlank()) {
+                continue;
+            }
+
+            String textoTabela = tabela.text();
+            String numeroEdicao = extrairEdicao(textoTabela);
+            LocalDate dataPublicacao = extrairData(tabela);
+            if (dataPublicacao == null) {
+                continue;
+            }
+
+            String titulo = textoTabela
+                    .replaceAll("(?i)Edi\\s*ção\\s*:?\\s*[\\d.]+", " ")
+                    .replaceAll("(?i)Baixar\\s*di[aá]rio", " ")
+                    .replaceAll("\\s+", " ")
+                    .trim();
+            if (titulo.isBlank()) {
+                titulo = "Edição do Diário Oficial";
+            }
+
+            // Há um link para o PDF por publicação dentro da edição. Agrupamos todos pelo
+            // URL do PDF para registrar uma edição uma única vez.
+            PublicacaoDiarioOficial existente = publicacoesPorUrl.get(urlOriginal);
+            if (existente == null) {
+                publicacoesPorUrl.put(urlOriginal, new PublicacaoDiarioOficial(
+                        numeroEdicao, dataPublicacao, titulo, urlOriginal));
+            } else if (!existente.titulo().contains(titulo)) {
+                String tituloCombinado = (existente.titulo() + " | " + titulo);
+                publicacoesPorUrl.put(urlOriginal, new PublicacaoDiarioOficial(
+                        existente.numeroEdicao(), existente.dataPublicacao(),
+                        tituloCombinado.length() > 2000 ? tituloCombinado.substring(0, 2000) : tituloCombinado,
+                        urlOriginal));
+            }
+        }
+
+        return new ArrayList<>(publicacoesPorUrl.values());
+    }
+
+    public byte[] baixarPdf(String urlOriginal) {
+        try {
+            byte[] conteudo = Jsoup.connect(urlOriginal)
+                    .userAgent("NormaEdu/1.0 (coleta de dados públicos)")
+                    .timeout(30_000)
+                    .maxBodySize(TAMANHO_MAXIMO_PDF)
+                    .ignoreContentType(true)
+                    .execute()
+                    .bodyAsBytes();
+
+            if (conteudo.length >= TAMANHO_MAXIMO_PDF) {
+                throw new IllegalStateException("O PDF oficial excede o limite de 20 MB");
+            }
+            if (conteudo.length < 5
+                    || conteudo[0] != '%'
+                    || conteudo[1] != 'P'
+                    || conteudo[2] != 'D'
+                    || conteudo[3] != 'F'
+                    || conteudo[4] != '-') {
+                throw new IllegalStateException("O portal não retornou um arquivo PDF válido");
+            }
+            int inicioRodape = Math.max(0, conteudo.length - 1024);
+            String rodape = new String(conteudo, inicioRodape, conteudo.length - inicioRodape,
+                    java.nio.charset.StandardCharsets.ISO_8859_1);
+            if (!rodape.contains("%%EOF")) {
+                throw new IllegalStateException("O PDF oficial parece incompleto");
+            }
+            return conteudo;
+        } catch (IOException e) {
+            throw new IllegalStateException("Não foi possível baixar o PDF oficial", e);
+        }
+    }
+
+    private String extrairEdicao(String texto) {
+        Matcher matcher = EDICAO.matcher(texto);
+        return matcher.find() ? matcher.group(1) : null;
+    }
+
+    private LocalDate extrairData(Element tabela) {
+        Element atual = tabela;
+        for (int nivel = 0; atual != null && nivel < 8; nivel++, atual = atual.parent()) {
+            Matcher matcher = DATA.matcher(atual.text());
+            if (matcher.find()) {
+                try {
+                    return LocalDate.parse(matcher.group(1), FORMATO_DATA);
+                } catch (DateTimeParseException ignored) {
+                    return null;
+                }
+            }
+        }
+        return null;
+    }
+}
