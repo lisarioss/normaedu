@@ -65,6 +65,12 @@ public class Norma {
     @Column(name = "url_fonte", length = 1000)
     private String urlFonte;
 
+    @Column(name = "hash_pdf", length = 64)
+    private String hashPdf;
+
+    @Column(name = "caminho_pdf", length = 1000)
+    private String caminhoPdf;
+
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "orgao_id", nullable = false)
     private Orgao orgao;

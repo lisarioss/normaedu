@@ -4,6 +4,7 @@ import com.lisarios.normaedu.domain.entity.Norma;
 import com.lisarios.normaedu.domain.enums.StatusNorma;
 import com.lisarios.normaedu.domain.enums.TipoNorma;
 import com.lisarios.normaedu.dto.request.NormaRequest;
+import com.lisarios.normaedu.dto.request.ImportacaoPdfNormaRequest;
 import com.lisarios.normaedu.dto.response.HistoricoNormaResponse;
 import com.lisarios.normaedu.dto.response.NormaResponse;
 import com.lisarios.normaedu.mapper.NormaMapper;
@@ -17,6 +18,13 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
+import org.springframework.core.io.FileSystemResource;
+import org.springframework.core.io.Resource;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
+import org.springframework.http.ContentDisposition;
+import java.nio.file.Files;
+import java.nio.file.Path;
 
 import java.util.List;
 
@@ -196,5 +204,28 @@ public class NormaController {
             processamentoNormaService.processarPdf(normaId, arquivo);
 
         return ResponseEntity.ok(response);
+        }
+
+        @PostMapping("/{normaId}/pdf/url")
+        public ResponseEntity<ProcessamentoNormaPdfResponse> importarPdfDoDiarioOficial(
+                @PathVariable Long normaId,
+                @Valid @RequestBody ImportacaoPdfNormaRequest request
+        ) {
+            return ResponseEntity.ok(
+                    processamentoNormaService.importarPdfDoDiarioOficial(normaId, request.url())
+            );
+        }
+
+        @GetMapping("/{normaId}/pdf")
+        public ResponseEntity<Resource> baixarPdf(@PathVariable Long normaId) {
+            Path arquivo = normaService.localizarPdf(normaId);
+            if (!Files.isRegularFile(arquivo) || !Files.isReadable(arquivo)) {
+                return ResponseEntity.notFound().build();
+            }
+            return ResponseEntity.ok()
+                    .contentType(MediaType.APPLICATION_PDF)
+                    .header(HttpHeaders.CONTENT_DISPOSITION,
+                            ContentDisposition.inline().filename("norma-" + normaId + ".pdf").build().toString())
+                    .body(new FileSystemResource(arquivo));
         }
 }

@@ -44,8 +44,21 @@ public class DocumentoService {
 
         validarPdf(arquivo);
 
-        try (PDDocument documento =
-                    Loader.loadPDF(arquivo.getBytes())) {
+        try {
+            return extrairTexto(arquivo.getBytes());
+        } catch (IOException e) {
+            throw new IllegalArgumentException("Não foi possível ler o conteúdo do PDF");
+        }
+    }
+
+    public String extrairTexto(byte[] conteudo) {
+        if (conteudo == null || conteudo.length < 5
+                || conteudo[0] != '%' || conteudo[1] != 'P' || conteudo[2] != 'D'
+                || conteudo[3] != 'F' || conteudo[4] != '-') {
+            throw new IllegalArgumentException("O conteúdo recebido não é um arquivo PDF válido");
+        }
+
+        try (PDDocument documento = Loader.loadPDF(conteudo)) {
 
             PDFTextStripper stripper = new PDFTextStripper();
 
@@ -57,4 +70,4 @@ public class DocumentoService {
             );
         }
     }
-} 
+}

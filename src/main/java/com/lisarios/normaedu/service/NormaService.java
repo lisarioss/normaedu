@@ -15,6 +15,7 @@ import com.lisarios.normaedu.dto.response.ReferenciaNormativaDetectadaResponse;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.util.List;
+import java.nio.file.Path;
 
 @Service
 public class NormaService {
@@ -156,6 +157,19 @@ public class NormaService {
         Long normaId,
         MultipartFile arquivo
     ) {
+        documentoService.validarPdf(arquivo);
+        try {
+            return processarPdf(normaId, arquivo.getBytes(), arquivo.getOriginalFilename());
+        } catch (java.io.IOException e) {
+            throw new IllegalArgumentException("Não foi possível ler o arquivo enviado", e);
+        }
+    }
+
+    public ProcessamentoNormaPdfResponse processarPdf(
+            Long normaId,
+            byte[] arquivo,
+            String nomeArquivo
+    ) {
         Norma norma = buscarPorId(normaId);
 
         String textoExtraido =
@@ -202,9 +216,24 @@ public class NormaService {
 
         return new ProcessamentoNormaPdfResponse(
             norma.getId(),
-            arquivo.getOriginalFilename(),
+            nomeArquivo,
             textoExtraido,
             referenciasAnalisadas
     );
+    }
+
+    public Norma registrarArquivoPdf(Long normaId, String hash, Path caminho) {
+        Norma norma = buscarPorId(normaId);
+        norma.setHashPdf(hash);
+        norma.setCaminhoPdf(caminho.toString());
+        return normaRepository.save(norma);
+    }
+
+    public Path localizarPdf(Long normaId) {
+        Norma norma = buscarPorId(normaId);
+        if (norma.getCaminhoPdf() == null) {
+            throw new ResourceNotFoundException("A norma ainda não possui PDF arquivado");
+        }
+        return Path.of(norma.getCaminhoPdf());
     }
 }

@@ -62,6 +62,8 @@ public final class NormaMapper {
                 norma.getTextoIntegral(),
                 norma.getFonte(),
                 norma.getUrlFonte(),
+                norma.getHashPdf(),
+                norma.getCaminhoPdf() == null ? null : "/api/v1/normas/" + norma.getId() + "/pdf",
                 norma.getOrgao().getId(),
                 norma.getOrgao().getNome(),
                 assuntos,

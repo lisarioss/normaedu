@@ -1,12 +1,15 @@
 package com.lisarios.normaedu.integration.diariooficial;
 
 import org.jsoup.Jsoup;
+import org.jsoup.Connection;
 import org.jsoup.nodes.Document;
 import org.jsoup.nodes.Element;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
 import java.io.IOException;
+import java.net.URI;
+import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
@@ -152,6 +155,121 @@ public class DiarioOficialClient {
         } catch (IOException e) {
             throw new IllegalStateException("Não foi possível baixar o PDF oficial", e);
         }
+    }
+
+    public byte[] baixarPdfDoPortal(String url) {
+        URI paginaUri = validarUrlDoPortal(url);
+        Connection.Response resposta;
+        try {
+            resposta = requisitarSemRedirecionamentoExterno(paginaUri);
+        } catch (IOException e) {
+            throw new IllegalStateException("Não foi possível abrir o link do Diário Oficial", e);
+        }
+
+        byte[] conteudo = resposta.bodyAsBytes();
+        if (ehPdf(conteudo)) {
+            return validarPdfImportado(conteudo);
+        }
+        if (resposta.statusCode() < 200 || resposta.statusCode() >= 300) {
+            throw new IllegalStateException("O portal do Diário Oficial retornou HTTP " + resposta.statusCode());
+        }
+        String tipoConteudo = resposta.contentType() == null
+                ? "" : resposta.contentType().toLowerCase(Locale.ROOT);
+        if (!tipoConteudo.contains("html")) {
+            throw new IllegalStateException("O link informado não aponta para um PDF nem para uma página do Diário Oficial");
+        }
+
+        Document pagina = Jsoup.parse(new String(conteudo, StandardCharsets.UTF_8), paginaUri.toString());
+        List<String> linksPdf = pagina.select("a[href]").stream()
+                .filter(link -> {
+                    String href = link.absUrl("href");
+                    String texto = link.text().toLowerCase(Locale.ROOT);
+                    try {
+                        validarUrlDoPortal(href);
+                    } catch (IllegalArgumentException e) {
+                        return false;
+                    }
+                    return !href.isBlank() && (href.toLowerCase(Locale.ROOT).matches(".*\\.pdf(?:[?#].*)?$")
+                            || texto.contains("baixar diário") || texto.contains("baixar diario"));
+                })
+                .map(link -> validarUrlDoPortal(link.absUrl("href")).toString())
+                .distinct()
+                .toList();
+
+        if (linksPdf.size() != 1) {
+            throw new IllegalStateException(linksPdf.isEmpty()
+                    ? "Não encontrei um PDF no link. Cole o link direto do arquivo ou da página da edição."
+                    : "A página contém mais de um PDF. Cole o link direto do documento desejado.");
+        }
+        try {
+            Connection.Response pdf = requisitarSemRedirecionamentoExterno(URI.create(linksPdf.getFirst()));
+            if (pdf.statusCode() < 200 || pdf.statusCode() >= 300) {
+                throw new IllegalStateException("Não foi possível baixar o PDF da edição");
+            }
+            return validarPdfImportado(pdf.bodyAsBytes());
+        } catch (IOException e) {
+            throw new IllegalStateException("Não foi possível baixar o PDF da edição", e);
+        }
+    }
+
+    private Connection.Response requisitarSemRedirecionamentoExterno(URI uri) throws IOException {
+        URI atual = uri;
+        for (int tentativa = 0; tentativa < 6; tentativa++) {
+            Connection.Response resposta = Jsoup.connect(atual.toString())
+                    .userAgent("NormaEdu/1.0 (coleta de dados públicos)")
+                    .timeout(30_000)
+                    .maxBodySize(TAMANHO_MAXIMO_PAGINA)
+                    .ignoreContentType(true)
+                    .followRedirects(false)
+                    .execute();
+            if (resposta.statusCode() < 300 || resposta.statusCode() >= 400) {
+                return resposta;
+            }
+            String location = resposta.header("location");
+            if (location == null || location.isBlank()) {
+                return resposta;
+            }
+            atual = validarUrlDoPortal(atual.resolve(location).toString());
+        }
+        throw new IllegalStateException("O portal fez redirecionamentos demais ao localizar o PDF");
+    }
+
+    private URI validarUrlDoPortal(String valor) {
+        try {
+            URI uri = URI.create(valor).normalize();
+            if (!"https".equalsIgnoreCase(uri.getScheme())
+                    || uri.getHost() == null
+                    || !"transparencia.capimgrosso.ba.gov.br".equalsIgnoreCase(uri.getHost())
+                    || uri.getUserInfo() != null
+                    || (uri.getPort() != -1 && uri.getPort() != 443)) {
+                throw new IllegalArgumentException("Use um link HTTPS do portal oficial transparencia.capimgrosso.ba.gov.br");
+            }
+            return uri;
+        } catch (IllegalArgumentException e) {
+            throw new IllegalArgumentException("O link do Diário Oficial é inválido ou não pertence ao portal oficial", e);
+        }
+    }
+
+    private byte[] validarPdfImportado(byte[] conteudo) {
+        if (conteudo.length >= TAMANHO_MAXIMO_PDF) {
+            throw new IllegalArgumentException("O PDF deve ter menos de 20 MB");
+        }
+        if (!ehPdf(conteudo)) {
+            throw new IllegalArgumentException("O link do Diário Oficial não retornou um arquivo PDF válido");
+        }
+        int inicioRodape = Math.max(0, conteudo.length - 1024);
+        String rodape = new String(conteudo, inicioRodape, conteudo.length - inicioRodape,
+                StandardCharsets.ISO_8859_1);
+        if (!rodape.contains("%%EOF")) {
+            throw new IllegalArgumentException("O PDF recebido parece incompleto");
+        }
+        return conteudo;
+    }
+
+    private boolean ehPdf(byte[] conteudo) {
+        return conteudo != null && conteudo.length >= 5
+                && conteudo[0] == '%' && conteudo[1] == 'P' && conteudo[2] == 'D'
+                && conteudo[3] == 'F' && conteudo[4] == '-';
     }
 
     private String extrairEdicao(String texto) {

@@ -20,6 +20,8 @@ public record NormaResponse(
         String textoIntegral,
         String fonte,
         String urlFonte,
+        String hashPdf,
+        String urlPdf,
 
         Long orgaoId,
         String orgaoNome,
