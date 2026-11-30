@@ -38,6 +38,8 @@
     h2 { margin:0; font-size:17px; line-height:1.35; }
     .edition { border:1px solid var(--line); border-radius:999px; color:#50635b; padding:3px 8px; font-size:12px; white-space:nowrap; }
     .meta { display:flex; gap:13px; flex-wrap:wrap; color:var(--muted); font-size:13px; }
+    .abstract { margin:10px 0 12px; max-width:860px; color:#45564f; font-size:14px; line-height:1.55; }
+    .abstract-label { color:#29453a; font-weight:700; }
     .meta a,.source { color:var(--green); text-decoration:none; }
     .meta a:hover,.source:hover { text-decoration:underline; }
     .badge { display:inline-flex; border-radius:999px; padding:5px 9px; font-size:12px; font-weight:650; }
@@ -130,7 +132,7 @@
         (statusFilter.value === 'TODOS' || item.status === statusFilter.value) &&
         (typeFilter.value === 'TODOS' || item.tipo === typeFilter.value) &&
         (yearFilter.value === 'TODOS' || String(item.dataPublicacao || '').startsWith(`${yearFilter.value}-`)) &&
-        (!query || normalizarBusca(`${item.titulo} ${item.tipo || ''} ${item.numero || ''} ${item.numeroEdicao || ''} ${item.dataPublicacao || ''} ${item.paginaInicial || ''}`).includes(query))
+        (!query || normalizarBusca(`${item.tituloExibicao || item.titulo} ${item.titulo} ${item.resumo || ''} ${item.tipo || ''} ${item.numero || ''} ${item.numeroEdicao || ''} ${item.dataPublicacao || ''} ${item.paginaInicial || ''}`).includes(query))
       );
       resultsCount.textContent = `Exibindo ${visible.length} de ${documents.length} publicações separadas.`;
       if (!visible.length) {
@@ -141,11 +143,13 @@
         const card = element('article','card');
         const info = element('div');
         const titleLine = element('div','card-title');
-        titleLine.append(element('h2','', item.titulo));
+        titleLine.append(element('h2','', item.tituloExibicao || item.titulo));
         if (item.tipo) titleLine.append(element('span','edition',item.tipo));
         if (item.numeroEdicao) titleLine.append(element('span','edition', `Edição ${item.numeroEdicao}`));
         const [badgeClass,badgeText] = statusInfo(item.status);
         titleLine.append(element('span',`badge ${badgeClass}`,badgeText));
+        const resumo = element('p','abstract');
+        resumo.append(element('span','abstract-label','Resumo / ementa: '),document.createTextNode(item.resumo || 'Resumo não disponível no texto extraído. Abra o PDF para consultar o conteúdo.'));
         const meta = element('div','meta');
         meta.append(element('span','',formatDate(item.dataPublicacao)));
         if (item.numero) meta.append(element('span','',`Nº ${item.numero}`));
@@ -155,7 +159,7 @@
         if (original.protocol === 'https:' && original.hostname === 'transparencia.capimgrosso.ba.gov.br') {
           meta.append(makeLink('Ver no portal oficial',original.href,'source'));
         }
-        info.append(titleLine,meta);
+        info.append(titleLine,resumo,meta);
         const actions = element('div','actions');
         if (item.status === 'PENDENTE_ANALISE') {
           const confirm = element('button','action confirm','Confirmar Educação');

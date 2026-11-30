@@ -2,6 +2,7 @@ package com.lisarios.normaedu.dto.response;
 
 import com.lisarios.normaedu.domain.entity.PublicacaoOficial;
 import com.lisarios.normaedu.domain.enums.StatusPublicacaoOficial;
+import com.lisarios.normaedu.service.ApresentacaoPublicacaoOficial;
 
 import java.time.LocalDate;
 
@@ -11,6 +12,8 @@ public record PublicacaoOficialResponse(
         String numeroEdicao,
         LocalDate dataPublicacao,
         String titulo,
+        String tituloExibicao,
+        String resumo,
         String tipo,
         String numero,
         Integer paginaInicial,
@@ -25,7 +28,10 @@ public record PublicacaoOficialResponse(
                 + "/arquivo#page=" + publicacao.getPaginaInicial();
         return new PublicacaoOficialResponse(
                 publicacao.getId(), edicao.getId(), edicao.getNumeroEdicao(),
-                edicao.getDataPublicacao(), publicacao.getTitulo(), publicacao.getTipo(),
+                edicao.getDataPublicacao(), publicacao.getTitulo(),
+                ApresentacaoPublicacaoOficial.tituloExibicao(publicacao),
+                ApresentacaoPublicacaoOficial.resumo(publicacao),
+                ApresentacaoPublicacaoOficial.tipoExibicao(publicacao),
                 publicacao.getNumero(), publicacao.getPaginaInicial(), publicacao.getPaginaFinal(),
                 arquivo, edicao.getUrlOriginal(), publicacao.getStatus());
     }
