@@ -9,9 +9,11 @@
     :root { color-scheme: light; --ink:#1e302b; --muted:#687871; --line:#dce4dd; --paper:#fff; --canvas:#f4f6f1; --green:#176b51; --green-dark:#10543f; --soft:#e7f2eb; --amber:#9a6419; --red:#9a3f37; font-family:Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif; }
     * { box-sizing:border-box; }
     body { margin:0; background:var(--canvas); color:var(--ink); }
-    header { background:#173d31; color:#fff; padding:26px max(24px,calc((100vw - 1120px)/2)); }
+    header { display:flex; align-items:center; justify-content:space-between; background:#173d31; color:#fff; padding:26px max(24px,calc((100vw - 1120px)/2)); }
     .brand { display:flex; align-items:center; gap:12px; font-weight:700; letter-spacing:.01em; }
     .brand-mark { display:grid; place-items:center; width:34px; height:34px; border:1px solid #88b8a3; border-radius:10px; color:#c8e5d5; font-size:16px; }
+    .dashboard-link { color:#c8e5d5; font-size:13px; text-decoration:none; }
+    .dashboard-link:hover { color:#fff; text-decoration:underline; }
     main { width:min(1120px,calc(100% - 40px)); margin:36px auto 72px; }
     .intro { display:flex; justify-content:space-between; gap:24px; align-items:flex-end; margin-bottom:24px; }
     h1 { margin:0 0 8px; font-size:clamp(27px,4vw,38px); letter-spacing:-.035em; }
@@ -53,7 +55,7 @@
   </style>
 </head>
 <body>
-  <header><div class="brand"><span class="brand-mark" aria-hidden="true">N</span><span>NormaEdu</span></div></header>
+  <header><div class="brand"><span class="brand-mark" aria-hidden="true">N</span><span>NormaEdu</span></div><a class="dashboard-link" href="/index.html">← Painel de gestão</a></header>
   <main>
     <section class="intro" aria-labelledby="page-title">
       <div><h1 id="page-title">Publicações oficiais</h1><p>Publicações claramente ligadas à Educação são selecionadas automaticamente. Só as relações ambíguas ficam para confirmação.</p></div>
@@ -231,6 +233,7 @@
       render();
     });
     search.addEventListener('input',render);
+    search.value = new URLSearchParams(location.search).get('search') || '';
     load();
   </script>
 </body>
