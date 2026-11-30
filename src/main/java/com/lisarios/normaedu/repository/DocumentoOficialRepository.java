@@ -1,6 +1,7 @@
 package com.lisarios.normaedu.repository;
 
 import com.lisarios.normaedu.domain.entity.DocumentoOficial;
+import com.lisarios.normaedu.domain.enums.StatusDocumentoOficial;
 import org.springframework.data.jpa.repository.JpaRepository;
 
 import java.util.List;
@@ -11,6 +12,8 @@ public interface DocumentoOficialRepository extends JpaRepository<DocumentoOfici
     boolean existsByChaveOrigem(String chaveOrigem);
 
     List<DocumentoOficial> findAllByOrderByDataPublicacaoDescNumeroEdicaoDesc();
+
+    List<DocumentoOficial> findAllByStatus(StatusDocumentoOficial status);
 
     Optional<DocumentoOficial> findById(Long id);
 }

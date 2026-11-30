@@ -27,6 +27,10 @@ import java.util.Locale;
 public class DocumentoOficialService {
 
     private static final String FONTE = "Diário Oficial de Capim Grosso";
+    private static final List<String> TERMOS_EDUCACAO_EXPLICITOS = List.of(
+            "educacao", "educacional", "escola", "escolar", "ensino", "professor",
+            "fundeb", "merenda", "transporte escolar"
+    );
 
     private final DiarioOficialClient diarioOficialClient;
     private final DocumentoOficialRepository repository;
@@ -57,6 +61,16 @@ public class DocumentoOficialService {
 
         int novas = 0;
         LocalDateTime agora = LocalDateTime.now();
+
+        // Aplica a regra nova também às publicações que já aguardavam revisão.
+        for (DocumentoOficial documento : repository.findAllByStatus(StatusDocumentoOficial.PENDENTE_ANALISE)) {
+            if (relacaoEducacionalExplicita(documento.getTitulo())) {
+                documento.setStatus(StatusDocumentoOficial.RELACIONADO_EDUCACAO);
+                documento.setAnalisadoEm(agora);
+                repository.save(documento);
+            }
+        }
+
         for (PublicacaoDiarioOficial publicacao : relacionadas) {
             String chaveOrigem = sha256(publicacao.urlOriginal());
             if (repository.existsByChaveOrigem(chaveOrigem)) {
@@ -78,8 +92,13 @@ public class DocumentoOficialService {
             documento.setChaveOrigem(chaveOrigem);
             documento.setHashArquivo(hashArquivo);
             documento.setCaminhoArquivo(caminhoArquivo.toString());
-            documento.setStatus(StatusDocumentoOficial.PENDENTE_ANALISE);
+            documento.setStatus(relacaoEducacionalExplicita(publicacao.titulo())
+                    ? StatusDocumentoOficial.RELACIONADO_EDUCACAO
+                    : StatusDocumentoOficial.PENDENTE_ANALISE);
             documento.setColetadoEm(agora);
+            if (documento.getStatus() == StatusDocumentoOficial.RELACIONADO_EDUCACAO) {
+                documento.setAnalisadoEm(agora);
+            }
             repository.save(documento);
             novas++;
         }
@@ -119,6 +138,11 @@ public class DocumentoOficialService {
     private boolean relacionadaEducacao(String titulo) {
         String normalizado = normalizar(titulo);
         return termosEducacao.stream().anyMatch(normalizado::contains);
+    }
+
+    private boolean relacaoEducacionalExplicita(String titulo) {
+        String normalizado = normalizar(titulo);
+        return TERMOS_EDUCACAO_EXPLICITOS.stream().anyMatch(normalizado::contains);
     }
 
     private static String normalizar(String valor) {
