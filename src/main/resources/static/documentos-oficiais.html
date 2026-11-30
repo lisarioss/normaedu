@@ -23,11 +23,12 @@
     button:disabled { opacity:.6; cursor:wait; }
     .summary { display:flex; align-items:center; gap:14px; margin:0 0 19px; color:var(--muted); font-size:14px; }
     .status-dot { width:8px; height:8px; border-radius:50%; background:#7da28b; }
-    .toolbar { display:flex; align-items:center; gap:14px; flex-wrap:wrap; padding:14px; background:var(--paper); border:1px solid var(--line); border-radius:12px 12px 0 0; }
-    .tabs { display:flex; gap:4px; }
-    .tab { background:transparent; color:var(--muted); padding:9px 12px; }
-    .tab[aria-pressed="true"] { background:var(--soft); color:var(--green-dark); }
-    .search { margin-left:auto; min-width:min(260px,100%); padding:10px 12px; border:1px solid var(--line); border-radius:8px; color:var(--ink); font:inherit; }
+    .toolbar { display:flex; align-items:center; gap:10px; flex-wrap:wrap; padding:14px; background:var(--paper); border:1px solid var(--line); border-radius:12px 12px 0 0; }
+    .filter,.search { min-height:42px; padding:9px 11px; border:1px solid var(--line); border-radius:8px; background:#fff; color:var(--ink); font:inherit; }
+    .search { flex:1 1 280px; min-width:min(260px,100%); }
+    .filter { flex:0 1 205px; }
+    .clear-filters { padding:10px 12px; background:transparent; color:var(--green); }
+    .results-count { flex:1 0 100%; margin:2px 2px 0; color:var(--muted); font-size:12px; }
     .list { display:grid; gap:0; }
     .card { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:18px; padding:21px 22px; background:var(--paper); border:1px solid var(--line); border-top:0; }
     .card:last-child { border-radius:0 0 12px 12px; }
@@ -48,7 +49,7 @@
     .empty,.error { padding:38px 20px; border:1px solid var(--line); border-top:0; border-radius:0 0 12px 12px; background:#fff; text-align:center; color:var(--muted); }
     .error { color:#963d35; background:#fff8f7; }
     .notice { margin:17px 2px 0; color:var(--muted); font-size:12px; line-height:1.5; }
-    @media(max-width:700px) { header { padding:20px; } main { width:calc(100% - 28px); margin-top:25px; } .intro { align-items:flex-start; flex-direction:column; } .primary { width:100%; } .search { margin-left:0; width:100%; } .toolbar { align-items:stretch; } .tabs { overflow:auto; } .card { grid-template-columns:1fr; padding:18px; } .actions { justify-content:flex-start; flex-wrap:wrap; } }
+    @media(max-width:700px) { header { padding:20px; } main { width:calc(100% - 28px); margin-top:25px; } .intro { align-items:flex-start; flex-direction:column; } .primary { width:100%; } .toolbar { align-items:stretch; } .filter,.search { flex:1 1 100%; width:100%; } .clear-filters { align-self:flex-start; } .card { grid-template-columns:1fr; padding:18px; } .actions { justify-content:flex-start; flex-wrap:wrap; } }
   </style>
 </head>
 <body>
@@ -61,11 +62,18 @@
     <p class="summary" id="summary" role="status"><span class="status-dot"></span> Carregando publicações…</p>
     <section aria-label="Lista de publicações">
       <div class="toolbar">
-        <div class="tabs" role="group" aria-label="Filtrar por situação">
-          <button class="tab" data-filter="PENDENTE_ANALISE" aria-pressed="true">Pendentes</button>
-          <button class="tab" data-filter="TODOS" aria-pressed="false">Todas</button>
-        </div>
-        <input class="search" id="search" type="search" placeholder="Buscar por título ou edição" aria-label="Buscar por título ou edição">
+        <input class="search" id="search" type="search" placeholder="Buscar em todas as publicações" aria-label="Buscar em todas as publicações">
+        <select class="filter" id="status-filter" aria-label="Filtrar por situação">
+          <option value="TODOS">Todas as situações</option>
+          <option value="RELACIONADO_EDUCACAO">Selecionados para Educação</option>
+          <option value="PENDENTE_ANALISE">Aguardando confirmação</option>
+          <option value="DESCARTADO">Descartados</option>
+        </select>
+        <select class="filter" id="year-filter" aria-label="Filtrar por ano">
+          <option value="TODOS">Todos os anos</option>
+        </select>
+        <button class="clear-filters" id="clear-filters" type="button">Limpar filtros</button>
+        <p class="results-count" id="results-count" aria-live="polite"></p>
       </div>
       <div class="list" id="list" aria-live="polite"></div>
     </section>
@@ -76,8 +84,11 @@
     const summary = document.querySelector('#summary');
     const collectButton = document.querySelector('#collect');
     const search = document.querySelector('#search');
+    const statusFilter = document.querySelector('#status-filter');
+    const yearFilter = document.querySelector('#year-filter');
+    const clearFiltersButton = document.querySelector('#clear-filters');
+    const resultsCount = document.querySelector('#results-count');
     let documents = [];
-    let activeFilter = 'PENDENTE_ANALISE';
 
     function element(tag, className, text) {
       const node = document.createElement(tag);
@@ -92,7 +103,7 @@
     }
 
     function statusInfo(status) {
-      if (status === 'RELACIONADO_EDUCACAO') return ['confirmed','Confirmado como Educação'];
+      if (status === 'RELACIONADO_EDUCACAO') return ['confirmed','Selecionado para Educação'];
       if (status === 'DESCARTADO') return ['discarded','Descartado'];
       return ['pending','Pendente de análise'];
     }
@@ -107,13 +118,15 @@
 
     function render() {
       list.replaceChildren();
-      const query = search.value.trim().toLocaleLowerCase('pt-BR');
+      const query = normalizarBusca(search.value);
       const visible = documents.filter(item =>
-        (activeFilter === 'TODOS' || item.status === activeFilter) &&
-        (!query || `${item.titulo} ${item.numeroEdicao || ''}`.toLocaleLowerCase('pt-BR').includes(query))
+        (statusFilter.value === 'TODOS' || item.status === statusFilter.value) &&
+        (yearFilter.value === 'TODOS' || String(item.dataPublicacao || '').startsWith(`${yearFilter.value}-`)) &&
+        (!query || normalizarBusca(`${item.titulo} ${item.numeroEdicao || ''} ${item.fonte || ''} ${item.dataPublicacao || ''}`).includes(query))
       );
+      resultsCount.textContent = `Exibindo ${visible.length} de ${documents.length} publicações.`;
       if (!visible.length) {
-        list.append(element('div','empty', documents.length ? 'Nenhuma publicação encontrada para este filtro.' : 'Nenhuma publicação cadastrada. Use “Buscar novas publicações” para iniciar a coleta.'));
+        list.append(element('div','empty', documents.length ? 'Nenhuma publicação encontrada. Tente alterar a busca ou os filtros.' : 'Nenhuma publicação cadastrada. Use “Buscar novas publicações” para iniciar a coleta.'));
         return;
       }
       for (const item of visible) {
@@ -145,12 +158,25 @@
       }
     }
 
+    function normalizarBusca(value) {
+      return value.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLocaleLowerCase('pt-BR').trim();
+    }
+
+    function atualizarAnos() {
+      const anoSelecionado = yearFilter.value;
+      const anos = [...new Set(documents.map(item => item.dataPublicacao?.slice(0,4)).filter(Boolean))].sort((a,b) => b.localeCompare(a));
+      yearFilter.replaceChildren(new Option('Todos os anos','TODOS'));
+      anos.forEach(ano => yearFilter.add(new Option(ano,ano)));
+      yearFilter.value = anos.includes(anoSelecionado) ? anoSelecionado : 'TODOS';
+    }
+
     async function load() {
       summary.textContent = 'Carregando publicações…';
       try {
         const response = await fetch('/api/v1/documentos-oficiais');
         if (!response.ok) throw new Error(`Falha ao carregar (${response.status})`);
         documents = await response.json();
+        atualizarAnos();
         const pending = documents.filter(item => item.status === 'PENDENTE_ANALISE').length;
         summary.replaceChildren(element('span','status-dot'),document.createTextNode(`${documents.length} publicações · ${pending} pendentes de revisão`));
         render();
@@ -196,11 +222,14 @@
       }
     });
 
-    document.querySelectorAll('[data-filter]').forEach(button => button.addEventListener('click',() => {
-      activeFilter = button.dataset.filter;
-      document.querySelectorAll('[data-filter]').forEach(tab => tab.setAttribute('aria-pressed',String(tab === button)));
+    statusFilter.addEventListener('change',render);
+    yearFilter.addEventListener('change',render);
+    clearFiltersButton.addEventListener('click',() => {
+      search.value = '';
+      statusFilter.value = 'TODOS';
+      yearFilter.value = 'TODOS';
       render();
-    }));
+    });
     search.addEventListener('input',render);
     load();
   </script>
