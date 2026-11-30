@@ -17,8 +17,11 @@ import java.util.Arrays;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
+import java.util.function.Function;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class PublicacaoOficialService {
@@ -28,10 +31,11 @@ public class PublicacaoOficialService {
             "professor", "fundeb", "merenda", "transporte escolar"
     );
     private static final Pattern NUMERO = Pattern.compile("\\b\\d{1,6}(?:[./-]\\d{2,4})+\\b");
-    private static final List<String> TIPOS = List.of("ACORDO", "ADJUDICACAO", "APOSTILA", "ATA", "AVISO", "CHAMAMENTO PUBLICO",
+    private static final List<String> TIPOS = List.of("ACORDO", "ADJUDICACAO", "APOSTILAMENTO", "APOSTILA", "ATA", "AVISO", "CHAMAMENTO PUBLICO",
             "CREDENCIAMENTO", "CONTRATO", "DECRETO", "DISPENSA", "EDITAL", "EXTRATO", "HOMOLOGACAO",
-            "INEXIGIBILIDADE", "INSTRUCAO NORMATIVA", "LEI", "PARECER", "PORTARIA", "RESOLUCAO", "TERMO ADITIVO",
-            "TERMO DE CONTRATO", "TERMO DE COOPERACAO");
+            "INEXIGIBILIDADE", "INSTRUCAO NORMATIVA", "LEI", "NOTIFICACAO", "PARECER", "PORTARIA", "RESOLUCAO", "TERMO ADITIVO",
+            "TERMO DE APOSTILAMENTO", "TERMO DE RESCISAO", "TERMO DE CONTRATO", "TERMO DE COOPERACAO", "NOTA TECNICA");
+    private static final int VERSAO_SEGMENTACAO = 5;
 
     private final PublicacaoOficialRepository repository;
     private final SeparadorPublicacoesPdf separador;
@@ -50,16 +54,18 @@ public class PublicacaoOficialService {
                 .toList();
     }
 
+    @Transactional
     public int indexarSeNecessario(DocumentoOficial edicao, byte[] pdf) {
-        if (repository.existsByDocumentoOficialId(edicao.getId())) {
-            repository.findAllByDocumentoOficial_Id(edicao.getId()).stream()
-                    .filter(item -> "OUTROS".equals(item.getTipo()))
-                    .forEach(item -> identificarTipo(item.getTitulo()).ifPresent(tipo -> {
-                        item.setTipo(tipo);
-                        repository.save(item);
-                    }));
+        List<PublicacaoOficial> anteriores = repository.findAllByDocumentoOficial_Id(edicao.getId());
+        if (!anteriores.isEmpty() && anteriores.stream()
+                .allMatch(item -> Integer.valueOf(VERSAO_SEGMENTACAO).equals(item.getVersaoSegmentacao()))) {
             return 0;
         }
+        Map<String, PublicacaoOficial> revisadas = anteriores.stream()
+                .filter(item -> item.getAnalisadoEm() != null)
+                .collect(java.util.stream.Collectors.toMap(
+                        item -> chave(item.getTitulo(), item.getPaginaInicial()), Function.identity(), (a, b) -> a));
+        repository.deleteAllByDocumentoOficial_Id(edicao.getId());
         List<SeparadorPublicacoesPdf.PublicacaoSeparada> separadas = separador.separar(pdf);
         for (var separada : separadas) {
             PublicacaoOficial publicacao = new PublicacaoOficial();
@@ -71,6 +77,12 @@ public class PublicacaoOficialService {
             publicacao.setPaginaFinal(separada.paginaFinal());
             publicacao.setTextoIntegral(separada.texto());
             publicacao.setStatus(classificar(separada.titulo(), separada.texto()));
+            publicacao.setVersaoSegmentacao(VERSAO_SEGMENTACAO);
+            PublicacaoOficial revisada = revisadas.get(chave(separada.titulo(), separada.paginaInicial()));
+            if (revisada != null) {
+                publicacao.setStatus(revisada.getStatus());
+                publicacao.setAnalisadoEm(revisada.getAnalisadoEm());
+            }
             repository.save(publicacao);
         }
         return separadas.size();
@@ -119,6 +131,10 @@ public class PublicacaoOficialService {
     private java.util.Optional<String> identificarTipo(String titulo) {
         String texto = normalizar(titulo);
         return TIPOS.stream().filter(tipo -> texto.startsWith(normalizar(tipo))).findFirst();
+    }
+
+    private String chave(String titulo, Integer pagina) {
+        return normalizar(titulo) + "|" + pagina;
     }
 
     private static String cortar(String valor, int maximo) {

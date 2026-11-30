@@ -19,6 +19,7 @@ import java.security.NoSuchAlgorithmException;
 import java.text.Normalizer;
 import java.time.LocalDateTime;
 import java.util.Arrays;
+import java.util.ArrayList;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Locale;
@@ -62,17 +63,25 @@ public class DocumentoOficialService {
         this.publicacaoOficialService = service;
     }
 
-    public ResultadoColetaDiarioOficialResponse coletar() {
-        List<PublicacaoDiarioOficial> consultadas = diarioOficialClient.consultarPublicacoes();
+    public synchronized ResultadoColetaDiarioOficialResponse coletar() {
+        List<String> avisos = new ArrayList<>();
+        LocalDateTime agora = LocalDateTime.now();
+
+        // Backfill das edições já arquivadas, sem depender de uma nova coleta no portal.
+        repository.findAll().forEach(this::indexarEdicaoExistente);
+
+        List<PublicacaoDiarioOficial> consultadas;
+        try {
+            consultadas = diarioOficialClient.consultarPublicacoes();
+        } catch (IllegalStateException e) {
+            return new ResultadoColetaDiarioOficialResponse(
+                    0, 0, 0, agora, 1, List.of("Portal do Diário Oficial indisponível: " + e.getMessage()));
+        }
         List<PublicacaoDiarioOficial> relacionadas = consultadas.stream()
                 .filter(publicacao -> relacionadaEducacao(publicacao.titulo() + " " + publicacao.textoContexto()))
                 .toList();
 
         int novas = 0;
-        LocalDateTime agora = LocalDateTime.now();
-
-        // Backfill das edições já arquivadas, sem depender de uma nova coleta no portal.
-        repository.findAll().forEach(this::indexarEdicaoExistente);
 
         // Aplica a regra nova também às publicações que já aguardavam revisão.
         for (DocumentoOficial documento : repository.findAllByStatus(StatusDocumentoOficial.PENDENTE_ANALISE)) {
@@ -90,7 +99,14 @@ public class DocumentoOficialService {
                 continue;
             }
 
-            byte[] pdf = diarioOficialClient.baixarPdf(publicacao.urlOriginal());
+            byte[] pdf;
+            try {
+                pdf = diarioOficialClient.baixarPdf(publicacao.urlOriginal());
+            } catch (RuntimeException e) {
+                avisos.add("Edição " + (publicacao.numeroEdicao() == null ? "sem número" : publicacao.numeroEdicao())
+                        + ": " + e.getMessage());
+                continue;
+            }
             String hashArquivo = sha256(pdf);
             Path caminhoArquivo = arquivoService.salvar(hashArquivo, pdf);
 
@@ -121,7 +137,7 @@ public class DocumentoOficialService {
         }
 
         return new ResultadoColetaDiarioOficialResponse(
-                consultadas.size(), relacionadas.size(), novas, agora);
+                consultadas.size(), relacionadas.size(), novas, agora, avisos.size(), List.copyOf(avisos));
     }
 
     private void indexarEdicaoExistente(DocumentoOficial documento) {

@@ -52,6 +52,9 @@ public class PublicacaoOficial {
     @Column(name = "criado_em", nullable = false)
     private LocalDateTime criadoEm;
 
+    @Column(name = "versao_segmentacao")
+    private Integer versaoSegmentacao;
+
     @PrePersist
     protected void prePersist() {
         if (criadoEm == null) criadoEm = LocalDateTime.now();

@@ -8,6 +8,7 @@ import org.springframework.stereotype.Component;
 import java.io.IOException;
 import java.text.Normalizer;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
 import java.util.regex.Matcher;
@@ -17,21 +18,28 @@ import java.util.regex.Pattern;
 public class SeparadorPublicacoesPdf {
 
     private static final Pattern PONTILHADO = Pattern.compile("(?:\\s*\\.\\s*){3,}.*$");
+    private static final Pattern IDENTIFICADOR = Pattern.compile("\\d{1,6}(?:[./-]\\d{2,4})+");
+    private static final String SEPARADOR_PAGINA = "<<<NORMAEDU_PAGINA>>>";
     private static final List<String> TIPOS = List.of(
-            "ACORDO", "ADJUDICACAO", "APOSTILA", "ATA", "AVISO", "CHAMAMENTO PUBLICO", "CREDENCIAMENTO",
-            "CONTRATO", "DECRETO", "DISPENSA", "EDITAL", "EXTRATO", "HOMOLOGACAO",
-            "INEXIGIBILIDADE", "INSTRUCAO NORMATIVA", "LEI", "PARECER", "PORTARIA", "RESOLUCAO",
-            "TERMO ADITIVO", "TERMO DE CONTRATO", "TERMO DE COOPERACAO", "OUTROS"
+            "ACORDO", "ADJUDICACAO", "APOSTILAMENTO", "APOSTILA", "ATA", "AVISO", "CHAMAMENTO PUBLICO", "CREDENCIAMENTO",
+            "ATA DE REGISTRO DE PRECOS", "CONTRATO", "DECRETO", "DISPENSA", "EDITAL", "EXTRATO", "HOMOLOGACAO",
+            "INEXIGIBILIDADE", "INSTRUCAO NORMATIVA", "LEI", "NOTIFICACAO", "PARECER", "PORTARIA", "RESOLUCAO",
+            "TERMO ADITIVO", "TERMO DE APOSTILAMENTO", "TERMO DE RESCISAO", "TERMO DE CONTRATO",
+            "TERMO DE COOPERACAO", "NOTA TECNICA", "OUTROS"
+    );
+    private static final List<String> CONTINUACAO_TITULO = List.of(
+            "de", "da", "do", "das", "dos", "e", "em", "para", "por", "no", "na", "nos", "nas", "ao", "aos", "com", "pela", "pelo", "n"
     );
 
     public List<PublicacaoSeparada> separar(byte[] pdf) {
         try (PDDocument documento = Loader.loadPDF(pdf)) {
             PDFTextStripper stripper = new PDFTextStripper();
             List<String> paginas = new ArrayList<>(documento.getNumberOfPages());
-            for (int pagina = 1; pagina <= documento.getNumberOfPages(); pagina++) {
-                stripper.setStartPage(pagina);
-                stripper.setEndPage(pagina);
-                paginas.add(stripper.getText(documento));
+            stripper.setPageStart(SEPARADOR_PAGINA);
+            stripper.setPageEnd("");
+            String[] paginasExtraidas = stripper.getText(documento).split(Pattern.quote(SEPARADOR_PAGINA), -1);
+            for (int indicePagina = 1; indicePagina < paginasExtraidas.length; indicePagina++) {
+                paginas.add(paginasExtraidas[indicePagina]);
             }
 
             int indice = localizarIndice(paginas);
@@ -64,7 +72,8 @@ public class SeparadorPublicacoesPdf {
 
     private int localizarIndice(List<String> paginas) {
         for (int i = 0; i < paginas.size(); i++) {
-            if (normalizar(paginas.get(i)).contains("indice")) {
+            String texto = normalizar(paginas.get(i));
+            if (texto.contains("indice") || texto.contains("ndice") || texto.contains("sumario")) {
                 return i;
             }
         }
@@ -74,23 +83,76 @@ public class SeparadorPublicacoesPdf {
     private List<Candidato> extrairCandidatos(String textoIndice) {
         List<Candidato> candidatos = new ArrayList<>();
         String tipoAtual = "OUTROS";
+        StringBuilder tituloPendente = new StringBuilder();
+        boolean dentroIndice = false;
         for (String linha : textoIndice.split("\\R")) {
             String limpa = linha.trim();
-            if (limpa.isBlank() || normalizar(limpa).startsWith("certificacao digital")) {
+            String linhaNormalizada = normalizar(limpa);
+            if (!dentroIndice) {
+                if (linhaNormalizada.equals("indice") || linhaNormalizada.startsWith("ndice")
+                        || linhaNormalizada.startsWith("indice ")) dentroIndice = true;
+                continue;
+            }
+            if (limpa.isBlank() || linhaNormalizada.startsWith("certificacao digital")
+                    || linhaNormalizada.startsWith("versao eletronica disponivel")) {
                 continue;
             }
             Matcher pontilhado = PONTILHADO.matcher(limpa);
             if (pontilhado.find()) {
-                String titulo = PONTILHADO.matcher(limpa).replaceFirst("").trim();
-                if (!titulo.isBlank()) {
-                    String tipo = identificarTipo(titulo, tipoAtual);
-                    candidatos.add(new Candidato(titulo, tipo));
+                acrescentar(tituloPendente, PONTILHADO.matcher(limpa).replaceFirst("").trim());
+                adicionarCandidato(candidatos, tituloPendente.toString(), tipoAtual);
+                tituloPendente.setLength(0);
+            } else if (TIPOS.stream().anyMatch(tipo -> normalizar(tipo).replace(" ", "")
+                    .equals(normalizar(limpa).replace(" ", "")))) {
+                adicionarCandidato(candidatos, tituloPendente.toString(), tipoAtual);
+                tituloPendente.setLength(0);
+                tipoAtual = TIPOS.stream()
+                        .filter(tipo -> normalizar(tipo).replace(" ", "")
+                                .equals(normalizar(limpa).replace(" ", "")))
+                        .findFirst().orElse(limpa);
+            } else {
+                if (pareceTituloCompletoSemPontilhado(limpa)) {
+                    adicionarCandidato(candidatos, tituloPendente.toString(), tipoAtual);
+                    tituloPendente.setLength(0);
+                    adicionarCandidato(candidatos, limpa, tipoAtual);
+                } else {
+                    acrescentar(tituloPendente, limpa);
                 }
-            } else if (TIPOS.stream().anyMatch(tipo -> normalizar(tipo).equals(normalizar(limpa)))) {
-                tipoAtual = identificarTipo(limpa, limpa);
             }
         }
-        return candidatos;
+        adicionarCandidato(candidatos, tituloPendente.toString(), tipoAtual);
+        return candidatos.stream().distinct().toList();
+    }
+
+    private void acrescentar(StringBuilder texto, String parte) {
+        if (parte.isBlank()) return;
+        if (!texto.isEmpty() && texto.charAt(texto.length() - 1) == '-') {
+            texto.setLength(texto.length() - 1);
+            texto.append(parte);
+            return;
+        }
+        if (!texto.isEmpty()) texto.append(' ');
+        texto.append(parte);
+    }
+
+    private boolean pareceTituloCompletoSemPontilhado(String linha) {
+        String texto = normalizar(linha);
+        String primeiraPalavra = texto.contains(" ") ? texto.substring(0, texto.indexOf(' ')) : texto;
+        boolean comecaAvisoEditorial = List.of("tornar", "retificacao", "errata", "revogacao", "anulacao")
+                .contains(primeiraPalavra);
+        boolean temNumero = Pattern.compile("\\d{1,6}(?:[./-]\\d{2,4})+").matcher(linha).find();
+        boolean terminaComoFrase = linha.matches(".*[.!?]$");
+        boolean terminaComNumero = Pattern.compile(".*\\d{1,6}(?:[./-]\\d{2,4})+$").matcher(linha).find();
+        String ultimaPalavra = texto.substring(texto.lastIndexOf(' ') + 1);
+        return ((comecaAvisoEditorial || temNumero) && terminaComNumero || terminaComoFrase)
+                && !CONTINUACAO_TITULO.contains(ultimaPalavra);
+    }
+
+    private void adicionarCandidato(List<Candidato> candidatos, String titulo, String tipoPadrao) {
+        String limpo = titulo.trim();
+        if (normalizar(limpo).length() >= 5) {
+            candidatos.add(new Candidato(limpo, identificarTipo(limpo, tipoPadrao)));
+        }
     }
 
     private List<InicioPublicacao> localizarInicios(
@@ -107,8 +169,7 @@ public class SeparadorPublicacoesPdf {
             }
             for (int pagina = paginaBusca; pagina <= paginas.size(); pagina++) {
                 String textoPagina = normalizar(paginas.get(pagina - 1));
-                int posicao = textoPagina.indexOf(alvo);
-                if (posicao < 0) {
+                if (!correspondeTitulo(candidato.titulo(), textoPagina)) {
                     continue;
                 }
                 inicios.add(new InicioPublicacao(candidato, pagina));
@@ -122,9 +183,30 @@ public class SeparadorPublicacoesPdf {
     private String identificarTipo(String titulo, String tipoPadrao) {
         String texto = normalizar(titulo);
         return TIPOS.stream()
-                .filter(tipo -> texto.startsWith(normalizar(tipo)) || texto.contains(" " + normalizar(tipo) + " "))
+                .filter(tipo -> texto.startsWith(normalizar(tipo)))
                 .findFirst()
                 .orElse(tipoPadrao);
+    }
+
+    private boolean correspondeTitulo(String titulo, String textoPagina) {
+        Matcher identificadores = IDENTIFICADOR.matcher(titulo);
+        while (identificadores.find()) {
+            if (!textoPagina.contains(normalizar(identificadores.group()))) return false;
+        }
+        titulo = normalizar(titulo);
+        if (textoPagina.contains(titulo)) return true;
+        List<String> palavras = List.of(titulo.split(" ")).stream()
+                .filter(palavra -> palavra.length() >= 3)
+                .distinct()
+                .toList();
+        if (palavras.size() < 3) return false;
+        List<String> numerosIdentificadores = palavras.stream()
+                .filter(palavra -> palavra.matches("\\d{3,}") && !palavra.matches("20\\d{2}"))
+                .toList();
+        if (!numerosIdentificadores.isEmpty()
+                && numerosIdentificadores.stream().anyMatch(numero -> !textoPagina.contains(numero))) return false;
+        long encontradas = palavras.stream().filter(textoPagina::contains).count();
+        return encontradas >= Math.ceil(palavras.size() * 0.8);
     }
 
     private String normalizar(String valor) {

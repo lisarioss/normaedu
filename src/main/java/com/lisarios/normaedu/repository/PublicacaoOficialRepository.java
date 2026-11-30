@@ -13,4 +13,6 @@ public interface PublicacaoOficialRepository extends JpaRepository<PublicacaoOfi
     List<PublicacaoOficial> findAllByStatus(StatusPublicacaoOficial status);
 
     List<PublicacaoOficial> findAllByDocumentoOficial_Id(Long documentoOficialId);
+
+    void deleteAllByDocumentoOficial_Id(Long documentoOficialId);
 }

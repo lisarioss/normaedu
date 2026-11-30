@@ -25,7 +25,7 @@ import java.util.regex.Pattern;
 @Component
 public class DiarioOficialClient {
 
-    private static final int TAMANHO_MAXIMO_PDF = 20 * 1024 * 1024;
+    private static final int TAMANHO_MAXIMO_PDF = 80 * 1024 * 1024;
     private static final int TAMANHO_MAXIMO_PAGINA = 25 * 1024 * 1024;
     private static final Pattern EDICAO = Pattern.compile("(?i)Edi\\s*ção\\s*:?\\s*([\\d.]+)");
     private static final Pattern DATA = Pattern.compile("\\b(\\d{2}/\\d{2}/\\d{4})\\b");
@@ -40,16 +40,29 @@ public class DiarioOficialClient {
     }
 
     public List<PublicacaoDiarioOficial> consultarPublicacoes() {
-        Document pagina;
-        try {
-            pagina = Jsoup.connect(url)
-                    .userAgent("NormaEdu/1.0 (coleta de dados públicos)")
-                    .timeout(15_000)
-                    .maxBodySize(TAMANHO_MAXIMO_PAGINA)
-                    .get();
-        } catch (IOException e) {
-            throw new IllegalStateException("Não foi possível consultar o Diário Oficial", e);
+        Document pagina = null;
+        IOException falha = null;
+        for (int tentativa = 0; tentativa < 3; tentativa++) {
+            try {
+                pagina = Jsoup.connect(url)
+                        .userAgent("NormaEdu/1.0 (coleta de dados públicos)")
+                        .timeout(15_000)
+                        .maxBodySize(TAMANHO_MAXIMO_PAGINA)
+                        .get();
+                break;
+            } catch (IOException e) {
+                falha = e;
+                if (tentativa < 2) {
+                    try {
+                        Thread.sleep(1_000L * (tentativa + 1));
+                    } catch (InterruptedException interrupcao) {
+                        Thread.currentThread().interrupt();
+                        throw new IllegalStateException("A consulta ao Diário Oficial foi interrompida", interrupcao);
+                    }
+                }
+            }
         }
+        if (pagina == null) throw new IllegalStateException("Não foi possível consultar o Diário Oficial", falha);
 
         return extrairPublicacoes(pagina);
     }
@@ -119,14 +132,14 @@ public class DiarioOficialClient {
         try {
             byte[] conteudo = Jsoup.connect(urlOriginal)
                     .userAgent("NormaEdu/1.0 (coleta de dados públicos)")
-                    .timeout(30_000)
+                    .timeout(600_000)
                     .maxBodySize(TAMANHO_MAXIMO_PDF)
                     .ignoreContentType(true)
                     .execute()
                     .bodyAsBytes();
 
             if (conteudo.length >= TAMANHO_MAXIMO_PDF) {
-                throw new IllegalStateException("O PDF oficial excede o limite de 20 MB");
+                throw new IllegalStateException("O PDF oficial excede o limite de 80 MB");
             }
             if (conteudo.length < 5
                     || conteudo[0] != '%'
@@ -243,7 +256,7 @@ public class DiarioOficialClient {
 
     private byte[] validarPdfImportado(byte[] conteudo) {
         if (conteudo.length >= TAMANHO_MAXIMO_PDF) {
-            throw new IllegalArgumentException("O PDF deve ter menos de 20 MB");
+            throw new IllegalArgumentException("O PDF deve ter menos de 80 MB");
         }
         if (!ehPdf(conteudo)) {
             throw new IllegalArgumentException("O link do Diário Oficial não retornou um arquivo PDF válido");

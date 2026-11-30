@@ -233,7 +233,13 @@
         if (!response.ok) throw new Error(`Falha na coleta (${response.status})`);
         const result = await response.json();
         await load();
-        summary.replaceChildren(element('span','status-dot'),document.createTextNode(`${result.novasPublicacoes} novas publicações adicionadas · ${result.publicacoesRelacionadasEducacao} relacionadas à Educação encontradas`));
+        if (result.publicacoesConsultadas === 0 && result.avisos?.length) {
+          summary.replaceChildren(element('span','status-dot'),document.createTextNode(`A coleção local foi mantida. ${result.avisos.join('; ')}`));
+          return;
+        }
+        const mensagem = `${result.novasPublicacoes} novas publicações adicionadas · ${result.publicacoesRelacionadasEducacao} edições relacionadas à Educação encontradas`;
+        const aviso = result.edicoesIgnoradas ? ` · ${result.edicoesIgnoradas} edição(ões) não processadas: ${(result.avisos || []).join('; ')}` : '';
+        summary.replaceChildren(element('span','status-dot'),document.createTextNode(mensagem + aviso));
       } catch (error) {
         summary.textContent = error.message;
       } finally {
