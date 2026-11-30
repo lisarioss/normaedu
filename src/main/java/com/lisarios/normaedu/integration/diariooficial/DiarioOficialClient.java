@@ -108,7 +108,7 @@ public class DiarioOficialClient {
                 publicacoesPorUrl.putIfAbsent(urlOriginal, new PublicacaoDiarioOficial(
                         numeroEdicao, dataPublicacao,
                         titulo.length() > 2000 ? titulo.substring(0, 2000) : titulo,
-                        urlOriginal));
+                        urlOriginal, tabela.text()));
             }
         }
 

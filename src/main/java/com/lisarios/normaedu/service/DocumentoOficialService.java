@@ -65,7 +65,7 @@ public class DocumentoOficialService {
     public ResultadoColetaDiarioOficialResponse coletar() {
         List<PublicacaoDiarioOficial> consultadas = diarioOficialClient.consultarPublicacoes();
         List<PublicacaoDiarioOficial> relacionadas = consultadas.stream()
-                .filter(publicacao -> relacionadaEducacao(publicacao.titulo()))
+                .filter(publicacao -> relacionadaEducacao(publicacao.titulo() + " " + publicacao.textoContexto()))
                 .toList();
 
         int novas = 0;
@@ -105,7 +105,8 @@ public class DocumentoOficialService {
             documento.setChaveOrigem(chaveOrigem);
             documento.setHashArquivo(hashArquivo);
             documento.setCaminhoArquivo(caminhoArquivo.toString());
-            documento.setStatus(relacaoEducacionalExplicita(publicacao.titulo())
+            String contextoEducacao = publicacao.titulo() + " " + publicacao.textoContexto();
+            documento.setStatus(relacaoEducacionalExplicita(contextoEducacao)
                     ? StatusDocumentoOficial.RELACIONADO_EDUCACAO
                     : StatusDocumentoOficial.PENDENTE_ANALISE);
             documento.setColetadoEm(agora);
