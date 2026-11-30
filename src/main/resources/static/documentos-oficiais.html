@@ -44,6 +44,7 @@
     .pending { background:#fff2d9; color:var(--amber); }
     .confirmed { background:#e4f3e9; color:#246345; }
     .discarded { background:#f9e9e7; color:var(--red); }
+    .other { background:#edf0ef; color:#59645f; }
     .actions { display:flex; align-items:center; justify-content:flex-end; gap:8px; }
     .action { padding:9px 11px; border:1px solid var(--line); background:#fff; color:var(--ink); font-size:13px; }
     .action:hover { background:#f5f8f4; }
@@ -69,8 +70,10 @@
           <option value="TODOS">Todas as situações</option>
           <option value="RELACIONADO_EDUCACAO">Selecionados para Educação</option>
           <option value="PENDENTE_ANALISE">Aguardando confirmação</option>
+          <option value="OUTRO_ASSUNTO">Outros assuntos</option>
           <option value="DESCARTADO">Descartados</option>
         </select>
+        <select class="filter" id="type-filter" aria-label="Filtrar por tipo"><option value="TODOS">Todos os tipos</option></select>
         <select class="filter" id="year-filter" aria-label="Filtrar por ano">
           <option value="TODOS">Todos os anos</option>
         </select>
@@ -88,6 +91,7 @@
     const search = document.querySelector('#search');
     const statusFilter = document.querySelector('#status-filter');
     const yearFilter = document.querySelector('#year-filter');
+    const typeFilter = document.querySelector('#type-filter');
     const clearFiltersButton = document.querySelector('#clear-filters');
     const resultsCount = document.querySelector('#results-count');
     let documents = [];
@@ -107,6 +111,7 @@
     function statusInfo(status) {
       if (status === 'RELACIONADO_EDUCACAO') return ['confirmed','Selecionado para Educação'];
       if (status === 'DESCARTADO') return ['discarded','Descartado'];
+      if (status === 'OUTRO_ASSUNTO') return ['other','Outro assunto'];
       return ['pending','Pendente de análise'];
     }
 
@@ -123,10 +128,11 @@
       const query = normalizarBusca(search.value);
       const visible = documents.filter(item =>
         (statusFilter.value === 'TODOS' || item.status === statusFilter.value) &&
+        (typeFilter.value === 'TODOS' || item.tipo === typeFilter.value) &&
         (yearFilter.value === 'TODOS' || String(item.dataPublicacao || '').startsWith(`${yearFilter.value}-`)) &&
-        (!query || normalizarBusca(`${item.titulo} ${item.numeroEdicao || ''} ${item.fonte || ''} ${item.dataPublicacao || ''}`).includes(query))
+        (!query || normalizarBusca(`${item.titulo} ${item.tipo || ''} ${item.numero || ''} ${item.numeroEdicao || ''} ${item.dataPublicacao || ''} ${item.paginaInicial || ''}`).includes(query))
       );
-      resultsCount.textContent = `Exibindo ${visible.length} de ${documents.length} publicações.`;
+      resultsCount.textContent = `Exibindo ${visible.length} de ${documents.length} publicações separadas.`;
       if (!visible.length) {
         list.append(element('div','empty', documents.length ? 'Nenhuma publicação encontrada. Tente alterar a busca ou os filtros.' : 'Nenhuma publicação cadastrada. Use “Buscar novas publicações” para iniciar a coleta.'));
         return;
@@ -136,12 +142,15 @@
         const info = element('div');
         const titleLine = element('div','card-title');
         titleLine.append(element('h2','', item.titulo));
+        if (item.tipo) titleLine.append(element('span','edition',item.tipo));
         if (item.numeroEdicao) titleLine.append(element('span','edition', `Edição ${item.numeroEdicao}`));
         const [badgeClass,badgeText] = statusInfo(item.status);
         titleLine.append(element('span',`badge ${badgeClass}`,badgeText));
         const meta = element('div','meta');
         meta.append(element('span','',formatDate(item.dataPublicacao)));
-        if (item.urlArquivoLocal) meta.append(makeLink('Abrir PDF arquivado',item.urlArquivoLocal,''));
+        if (item.numero) meta.append(element('span','',`Nº ${item.numero}`));
+        if (item.paginaInicial) meta.append(element('span','',`Páginas ${item.paginaInicial}–${item.paginaFinal || item.paginaInicial}`));
+        if (item.urlArquivoLocal) meta.append(makeLink('Abrir peça no PDF',item.urlArquivoLocal,''));
         const original = new URL(item.urlOriginal);
         if (original.protocol === 'https:' && original.hostname === 'transparencia.capimgrosso.ba.gov.br') {
           meta.append(makeLink('Ver no portal oficial',original.href,'source'));
@@ -172,13 +181,22 @@
       yearFilter.value = anos.includes(anoSelecionado) ? anoSelecionado : 'TODOS';
     }
 
+    function atualizarTipos() {
+      const selecionado = typeFilter.value;
+      const tipos = [...new Set(documents.map(item => item.tipo).filter(Boolean))].sort((a,b) => a.localeCompare(b,'pt-BR'));
+      typeFilter.replaceChildren(new Option('Todos os tipos','TODOS'));
+      tipos.forEach(tipo => typeFilter.add(new Option(tipo,tipo)));
+      typeFilter.value = tipos.includes(selecionado) ? selecionado : 'TODOS';
+    }
+
     async function load() {
       summary.textContent = 'Carregando publicações…';
       try {
-        const response = await fetch('/api/v1/documentos-oficiais');
+        const response = await fetch('/api/v1/publicacoes-oficiais');
         if (!response.ok) throw new Error(`Falha ao carregar (${response.status})`);
         documents = await response.json();
         atualizarAnos();
+        atualizarTipos();
         const pending = documents.filter(item => item.status === 'PENDENTE_ANALISE').length;
         summary.replaceChildren(element('span','status-dot'),document.createTextNode(`${documents.length} publicações · ${pending} pendentes de revisão`));
         render();
@@ -191,7 +209,7 @@
     async function review(id,status,button) {
       button.disabled = true;
       try {
-        const response = await fetch(`/api/v1/documentos-oficiais/${id}/revisao`, {
+        const response = await fetch(`/api/v1/publicacoes-oficiais/${id}/revisao`, {
           method:'PATCH', headers:{'Content-Type':'application/json'}, body:JSON.stringify({status})
         });
         if (!response.ok) throw new Error(`Falha ao salvar revisão (${response.status})`);
@@ -226,10 +244,12 @@
 
     statusFilter.addEventListener('change',render);
     yearFilter.addEventListener('change',render);
+    typeFilter.addEventListener('change',render);
     clearFiltersButton.addEventListener('click',() => {
       search.value = '';
       statusFilter.value = 'TODOS';
       yearFilter.value = 'TODOS';
+      typeFilter.value = 'TODOS';
       render();
     });
     search.addEventListener('input',render);

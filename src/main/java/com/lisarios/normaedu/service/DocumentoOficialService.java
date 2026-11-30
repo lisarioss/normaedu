@@ -22,6 +22,9 @@ import java.util.Arrays;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Locale;
+import java.nio.file.Files;
+import java.io.IOException;
+import org.springframework.beans.factory.annotation.Autowired;
 
 @Service
 public class DocumentoOficialService {
@@ -36,6 +39,7 @@ public class DocumentoOficialService {
     private final DocumentoOficialRepository repository;
     private final ArquivoDocumentoOficialService arquivoService;
     private final List<String> termosEducacao;
+    private PublicacaoOficialService publicacaoOficialService;
 
     public DocumentoOficialService(
             DiarioOficialClient diarioOficialClient,
@@ -53,6 +57,11 @@ public class DocumentoOficialService {
                 .toList();
     }
 
+    @Autowired
+    public void setPublicacaoOficialService(PublicacaoOficialService service) {
+        this.publicacaoOficialService = service;
+    }
+
     public ResultadoColetaDiarioOficialResponse coletar() {
         List<PublicacaoDiarioOficial> consultadas = diarioOficialClient.consultarPublicacoes();
         List<PublicacaoDiarioOficial> relacionadas = consultadas.stream()
@@ -61,6 +70,9 @@ public class DocumentoOficialService {
 
         int novas = 0;
         LocalDateTime agora = LocalDateTime.now();
+
+        // Backfill das edições já arquivadas, sem depender de uma nova coleta no portal.
+        repository.findAll().forEach(this::indexarEdicaoExistente);
 
         // Aplica a regra nova também às publicações que já aguardavam revisão.
         for (DocumentoOficial documento : repository.findAllByStatus(StatusDocumentoOficial.PENDENTE_ANALISE)) {
@@ -74,6 +86,7 @@ public class DocumentoOficialService {
         for (PublicacaoDiarioOficial publicacao : relacionadas) {
             String chaveOrigem = sha256(publicacao.urlOriginal());
             if (repository.existsByChaveOrigem(chaveOrigem)) {
+                repository.findByChaveOrigem(chaveOrigem).ifPresent(this::indexarEdicaoExistente);
                 continue;
             }
 
@@ -99,12 +112,24 @@ public class DocumentoOficialService {
             if (documento.getStatus() == StatusDocumentoOficial.RELACIONADO_EDUCACAO) {
                 documento.setAnalisadoEm(agora);
             }
-            repository.save(documento);
+            documento = repository.save(documento);
+            if (publicacaoOficialService != null) {
+                publicacaoOficialService.indexarSeNecessario(documento, pdf);
+            }
             novas++;
         }
 
         return new ResultadoColetaDiarioOficialResponse(
                 consultadas.size(), relacionadas.size(), novas, agora);
+    }
+
+    private void indexarEdicaoExistente(DocumentoOficial documento) {
+        if (publicacaoOficialService == null || documento.getCaminhoArquivo() == null) return;
+        try {
+            publicacaoOficialService.indexarSeNecessario(documento, Files.readAllBytes(Path.of(documento.getCaminhoArquivo())));
+        } catch (IOException e) {
+            throw new IllegalStateException("Não foi possível indexar o PDF da edição " + documento.getId(), e);
+        }
     }
 
     public DocumentoOficialResponse revisar(Long id, StatusDocumentoOficial status) {

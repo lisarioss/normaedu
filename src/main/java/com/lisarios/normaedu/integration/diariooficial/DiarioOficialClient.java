@@ -74,49 +74,40 @@ public class DiarioOficialClient {
 
         Map<String, PublicacaoDiarioOficial> publicacoesPorUrl = new LinkedHashMap<>();
         for (Element tabela : tabelas) {
-            LocalDate dataPublicacao = extrairData(tabela);
-            if (dataPublicacao == null || dataPublicacao.getYear() != anoMaisRecente) {
-                continue;
-            }
-
-            Element baixar = tabela.select("a[href]").stream()
+            List<Element> linksBaixar = tabela.select("a[href]").stream()
                     .filter(link -> link.text().toLowerCase(Locale.ROOT).contains("baixar diário")
                             || link.text().toLowerCase(Locale.ROOT).contains("baixar diario"))
-                    .findFirst()
-                    .orElse(null);
+                    .toList();
 
-            if (baixar == null) {
-                continue;
-            }
+            for (Element baixar : linksBaixar) {
+                Element linhaEdicao = baixar.closest("tr");
+                String textoEdicao = linhaEdicao == null ? tabela.text() : linhaEdicao.text();
+                LocalDate dataPublicacao = extrairData(linhaEdicao == null ? tabela : linhaEdicao);
+                if (dataPublicacao == null) {
+                    dataPublicacao = extrairData(tabela);
+                }
+                if (dataPublicacao == null || dataPublicacao.getYear() != anoMaisRecente) {
+                    continue;
+                }
 
-            String urlOriginal = baixar.absUrl("href");
-            if (urlOriginal.isBlank()) {
-                continue;
-            }
+                String urlOriginal = baixar.absUrl("href");
+                if (urlOriginal.isBlank()) {
+                    continue;
+                }
 
-            String textoTabela = tabela.text();
-            String numeroEdicao = extrairEdicao(textoTabela);
+                String numeroEdicao = extrairEdicao(textoEdicao);
+                String titulo = textoEdicao
+                        .replaceAll("(?i)Edi\\s*ção\\s*:?\\s*[\\d.]+", " ")
+                        .replaceAll("(?i)Baixar\\s*di[aá]rio", " ")
+                        .replaceAll("\\s+", " ")
+                        .trim();
+                if (titulo.isBlank()) {
+                    titulo = "Edição do Diário Oficial";
+                }
 
-            String titulo = textoTabela
-                    .replaceAll("(?i)Edi\\s*ção\\s*:?\\s*[\\d.]+", " ")
-                    .replaceAll("(?i)Baixar\\s*di[aá]rio", " ")
-                    .replaceAll("\\s+", " ")
-                    .trim();
-            if (titulo.isBlank()) {
-                titulo = "Edição do Diário Oficial";
-            }
-
-            // Há um link para o PDF por publicação dentro da edição. Agrupamos todos pelo
-            // URL do PDF para registrar uma edição uma única vez.
-            PublicacaoDiarioOficial existente = publicacoesPorUrl.get(urlOriginal);
-            if (existente == null) {
-                publicacoesPorUrl.put(urlOriginal, new PublicacaoDiarioOficial(
-                        numeroEdicao, dataPublicacao, titulo, urlOriginal));
-            } else if (!existente.titulo().contains(titulo)) {
-                String tituloCombinado = (existente.titulo() + " | " + titulo);
-                publicacoesPorUrl.put(urlOriginal, new PublicacaoDiarioOficial(
-                        existente.numeroEdicao(), existente.dataPublicacao(),
-                        tituloCombinado.length() > 2000 ? tituloCombinado.substring(0, 2000) : tituloCombinado,
+                publicacoesPorUrl.putIfAbsent(urlOriginal, new PublicacaoDiarioOficial(
+                        numeroEdicao, dataPublicacao,
+                        titulo.length() > 2000 ? titulo.substring(0, 2000) : titulo,
                         urlOriginal));
             }
         }

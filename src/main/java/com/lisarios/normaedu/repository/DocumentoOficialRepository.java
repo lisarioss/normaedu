@@ -11,6 +11,8 @@ public interface DocumentoOficialRepository extends JpaRepository<DocumentoOfici
 
     boolean existsByChaveOrigem(String chaveOrigem);
 
+    Optional<DocumentoOficial> findByChaveOrigem(String chaveOrigem);
+
     List<DocumentoOficial> findAllByOrderByDataPublicacaoDescNumeroEdicaoDesc();
 
     List<DocumentoOficial> findAllByStatus(StatusDocumentoOficial status);
